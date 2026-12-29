@@ -45,7 +45,7 @@ struct Device: Identifiable, Hashable {
         vendor = j["vendor"].text
         network = j["interface"].text
         note = j["note"].text
-        name = firstNonEmpty(customName, reportedName, j["guess"].text, vendor, ip, mac) ?? "Dispositivo"
+        name = firstNonEmpty(customName, reportedName, j["guess"].text, vendor, ip, mac) ?? tr("Dispositivo")
         online = j["online"].bool
         quarantined = j["quarantine"].bool
         untouchable = j["safe"].bool
@@ -59,12 +59,12 @@ struct Device: Identifiable, Hashable {
     }
 
     var status: String {
-        let until = holdUntil.map { " fino alle \(Fmt.time($0))" } ?? ""
+        let until = holdUntil.map(Fmt.time)
         switch hold {
-        case .pause: return "In pausa\(until)"
-        case .block: return "Bloccato"
-        case .slow: return "Linea lenta\(until)"
-        case nil: return quarantined ? "In quarantena" : (online ? "In rete" : "Spento")
+        case .pause: return until.map { tr("In pausa fino alle \($0)") } ?? tr("In pausa")
+        case .block: return tr("Bloccato")
+        case .slow: return until.map { tr("Linea lenta fino alle \($0)") } ?? tr("Linea lenta")
+        case nil: return quarantined ? tr("In quarantena") : (online ? tr("In rete") : tr("Spento"))
         }
     }
 
@@ -99,20 +99,32 @@ struct Alarm: Identifiable, Hashable {
         site = j["about"]["site"].string
     }
 
-    var title: String { Self.titles[kind] ?? "Avviso" }
+    var title: String { tr(Self.titles[kind] ?? "Avviso") }
     var icon: String { Self.icons[kind] ?? "bell.fill" }
-    var isSerious: Bool { ["threat", "firewall", "port", "health", "phone", "line"].contains(kind) }
+    var isSerious: Bool { ["threat", "trap", "firewall", "port", "health", "phone", "line"].contains(kind) }
 
-    private static let titles = [
-        "new_device": "Dispositivo nuovo", "blocks": "Molti blocchi insoliti", "upload": "Invio di dati insolito",
-        "line": "Interruzione di Internet", "firewall": "OPNsense", "threat": "Protezione", "strange": "Attività insolita",
-        "offline": "Dispositivo sparito o tornato", "plan": "Limite dati", "port": "Nuova porta aperta", "site": "Avviso sui siti",
-        "vpn": "VPN", "health": "Funzione di EzyOpn ferma", "phone": "Linea telefonica", "wifi": "Rete di casa",
+    private static let titles: [String: LocalizedStringResource] = [
+        "new_device": "Dispositivo nuovo",
+        "blocks": "Molti blocchi insoliti",
+        "upload": "Invio di dati insolito",
+        "line": "Interruzione di Internet",
+        "firewall": "OPNsense",
+        "threat": "Protezione",
+        "strange": "Attività insolita",
+        "offline": "Dispositivo sparito o tornato",
+        "plan": "Limite dati",
+        "port": "Nuova porta aperta",
+        "site": "Avviso sui siti",
+        "vpn": "VPN",
+        "health": "Funzione di EzyOpn ferma",
+        "phone": "Linea telefonica",
+        "wifi": "Rete di casa",
+        "trap": "Trappola",
     ]
     private static let icons = [
         "new_device": "laptopcomputer.and.iphone", "blocks": "hand.raised.fill", "upload": "arrow.up.circle.fill", "line": "wifi.exclamationmark",
         "firewall": "flame.fill", "threat": "exclamationmark.shield.fill", "strange": "eye.fill", "offline": "powerplug", "plan": "chart.pie.fill",
-        "port": "door.left.hand.open", "site": "globe", "vpn": "lock.shield.fill", "health": "stethoscope", "phone": "phone.down.fill", "wifi": "wifi.router.fill",
+        "trap": "scope", "port": "door.left.hand.open", "site": "globe", "vpn": "lock.shield.fill", "health": "stethoscope", "phone": "phone.down.fill", "wifi": "wifi.router.fill",
     ]
 }
 
@@ -130,7 +142,8 @@ struct TrafficHour: Identifiable {
 }
 
 enum Fmt {
-    static let locale = Locale(identifier: "it_IT")
+    /// The language of the app with the region of the Mac
+    static let locale = Locale(identifier: AppLanguage.running + "_" + (Locale.current.region?.identifier ?? "IT"))
     private static let byteStyle = ByteCountFormatStyle(style: .decimal, spellsOutZero: false, locale: locale)
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
@@ -141,7 +154,7 @@ enum Fmt {
 
     static func bytes(_ v: Double) -> String { v < 1 ? "0" : Int64(v).formatted(byteStyle) }
     static func megabits(_ bitsPerSecond: Double) -> String { "\((bitsPerSecond / 1e6).formatted(.number.precision(.fractionLength(0...1)).locale(locale))) Mbit/s" }
-    static func relative(_ d: Date) -> String { abs(d.timeIntervalSinceNow) < 5 ? "adesso" : relativeFormatter.localizedString(for: d, relativeTo: Date()) }
+    static func relative(_ d: Date) -> String { abs(d.timeIntervalSinceNow) < 5 ? tr("adesso") : relativeFormatter.localizedString(for: d, relativeTo: Date()) }
     static func dateTime(_ d: Date) -> String { d.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)) }
     static func time(_ d: Date) -> String {
         Calendar.current.isDateInToday(d) ? d.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale)) : dateTime(d)

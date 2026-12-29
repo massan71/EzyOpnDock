@@ -11,6 +11,10 @@ struct SettingsView: View {
     @State private var openAtLogin = LoginItem.isEnabled
     @State private var loginNeedsApproval = LoginItem.needsApproval
     @State private var loginError: String?
+    @State private var language = AppLanguage.chosen
+    /// The choice in force since launch
+    private static let atLaunch = AppLanguage.chosen
+    private var startLanguage: AppLanguage { Self.atLaunch }
 
     var body: some View {
         Form {
@@ -52,6 +56,22 @@ struct SettingsView: View {
                 }
             }
 
+            Section("Lingua") {
+                Picker("Lingua dell'app", selection: $language) {
+                    Text("Come il Mac").tag(AppLanguage.system)
+                    Text(verbatim: "Italiano").tag(AppLanguage.italian)
+                    Text(verbatim: "English").tag(AppLanguage.english)
+                }
+                if language != startLanguage {
+                    HStack {
+                        Text("La lingua cambia al prossimo avvio.").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Riavvia adesso") { AppLanguage.relaunch() }
+                    }
+                }
+                Text("Allarmi, regole e altri testi scritti da EzyOpn restano in italiano.").font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Comportamento") {
                 Picker("Aggiorna ogni", selection: $store.refreshSeconds) {
                     Text("30 secondi").tag(30); Text("1 minuto").tag(60); Text("2 minuti").tag(120); Text("5 minuti").tag(300); Text("15 minuti").tag(900)
@@ -77,12 +97,13 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 560, height: 640)
+        .onChange(of: language) { _, l in AppLanguage.chosen = l }
         .onChange(of: showMenuBar) { _, on in if !on && !showDockIcon { showDockIcon = true } }
         .onChange(of: showDockIcon) { _, on in DockIcon.apply(on) }
         .onChange(of: openAtLogin) { _, on in
             guard on != LoginItem.isEnabled else { return }
             do { try LoginItem.set(on); loginError = nil } catch {
-                loginError = "Non riesco a cambiare l'apertura all'accesso: \(error.localizedDescription)"
+                loginError = tr("Non riesco a cambiare l'apertura all'accesso: \(error.localizedDescription)")
                 openAtLogin = LoginItem.isEnabled
             }
             loginNeedsApproval = LoginItem.needsApproval
@@ -102,7 +123,7 @@ struct SettingsView: View {
             let error = await work()
             url = store.baseURL
             testing = false
-            result = error.map { ($0, false) } ?? ("Collegato a EzyOpn", true)
+            result = error.map { ($0, false) } ?? (tr("Collegato a EzyOpn"), true)
         }
     }
 }

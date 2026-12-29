@@ -2,8 +2,24 @@ import SwiftUI
 
 enum SidebarItem: String, CaseIterable, Identifiable {
     case overview = "Panoramica", alarms = "Allarmi", devices = "Dispositivi", traffic = "Traffico", line = "Linea"
-    case people = "Persone e modalità", rules = "Regole", filters = "Filtri", protection = "Protezione", wifi = "Wi-Fi e switch", status = "Stato"
+    case people = "Persone e modalità", rules = "Regole", filters = "Filtri", protection = "Protezione", trap = "Trappola", wifi = "Wi-Fi e switch", status = "Stato"
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .overview: return tr("Panoramica")
+        case .alarms: return tr("Allarmi")
+        case .devices: return tr("Dispositivi")
+        case .traffic: return tr("Traffico")
+        case .line: return tr("Linea")
+        case .people: return tr("Persone e modalità")
+        case .rules: return tr("Regole")
+        case .filters: return tr("Filtri")
+        case .protection: return tr("Protezione")
+        case .trap: return tr("Trappola")
+        case .wifi: return tr("Wi-Fi e switch")
+        case .status: return tr("Stato")
+        }
+    }
     var icon: String {
         switch self {
         case .overview: return "house"
@@ -15,6 +31,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .rules: return "list.bullet.rectangle"
         case .filters: return "line.3.horizontal.decrease.circle"
         case .protection: return "shield"
+        case .trap: return "scope"
         case .wifi: return "wifi.router"
         case .status: return "stethoscope"
         }
@@ -25,11 +42,18 @@ struct ContentView: View {
     @EnvironmentObject var store: Store
     @State private var selection: SidebarItem? = .overview
 
-    private var items: [SidebarItem] { SidebarItem.allCases.filter { $0 != .wifi || store.has("omada") } }
+    private var items: [SidebarItem] { SidebarItem.allCases.filter {
+        switch $0 {
+        case .wifi: return store.has("omada")
+        case .trap: return store.caps["trap"].exists // EzyOpn 0.55 or later, trap installed or not
+        default: return true
+        }
+    } }
 
     private func badge(_ item: SidebarItem) -> Int {
         switch item {
         case .alarms: return store.openAlarmCount
+        case .trap: return store.openAlarms.filter { $0.kind == "trap" }.count
         case .rules: return store.caps["proposals"].int ?? 0
         case .status: return store.home["broken"].array.count
         default: return 0
@@ -39,7 +63,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List(items, selection: $selection) { item in
-                Label(item.rawValue, systemImage: item.icon).badge(badge(item)).tag(item)
+                Label(item.title, systemImage: item.icon).badge(badge(item)).tag(item)
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
         } detail: {
@@ -75,8 +99,8 @@ struct ContentView: View {
                     section
                 }
             }
-            .navigationTitle(selection?.rawValue ?? "EzyOpn")
-            .navigationSubtitle(store.lastUpdated.map { "Aggiornato alle \(Fmt.time($0))" } ?? "")
+            .navigationTitle(selection?.title ?? "EzyOpn")
+            .navigationSubtitle(store.lastUpdated.map { tr("Aggiornato alle \(Fmt.time($0))") } ?? "")
             .toolbar {
                 ToolbarItemGroup {
                     if store.working > 0 { ProgressView().controlSize(.small).help("Invio la modifica") }
@@ -106,6 +130,7 @@ struct ContentView: View {
         case .rules: RulesView()
         case .filters: FiltersView()
         case .protection: ProtectionView()
+        case .trap: TrapView()
         case .wifi: WiFiView()
         case .status: StatusView()
         }
@@ -139,22 +164,22 @@ struct OverviewView: View {
         let home = store.home, fw = home["status"]["firewall"], line = home["line"]
         Section_ {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                StatTile(value: store.firewallDown ? "Non collegato" : "Collegato", title: "OPNsense", icon: "flame", tint: store.firewallDown ? .red : .green)
+                StatTile(value: store.firewallDown ? tr("Non collegato") : tr("Collegato"), title: "OPNsense", icon: "flame", tint: store.firewallDown ? .red : .green)
                 if store.has("line") {
-                    StatTile(value: store.lineDown ? "Non funziona" : line["ms"].double.map { "\(Fmt.number($0)) ms" } ?? "In attesa", title: "Internet", icon: "network",
+                    StatTile(value: store.lineDown ? tr("Non funziona") : line["ms"].double.map { "\(Fmt.number($0)) ms" } ?? tr("In attesa"), title: "Internet", icon: "network",
                              tint: store.lineDown ? .red : .primary) { store.requestedSection = .line }
                 }
                 StatTile(value: "\(store.openAlarmCount)", title: "Allarmi da vedere", icon: "bell", tint: store.openAlarmCount > 0 ? .orange : .green) { store.requestedSection = .alarms }
-                StatTile(value: "\(store.onlineCount) di \(store.devices.count)", title: "Dispositivi in rete", icon: "laptopcomputer.and.iphone") { store.requestedSection = .devices }
+                StatTile(value: tr("\(store.onlineCount) di \(store.devices.count)"), title: "Dispositivi in rete", icon: "laptopcomputer.and.iphone") { store.requestedSection = .devices }
                 if store.has("phone") {
                     let s = home["phone"]["state"].text
-                    StatTile(value: ["ok": "Operativo", "bad": "Non operativo", "off": "Disattivato"][s] ?? "In attesa", title: "Telefono", icon: "phone", tint: s == "bad" ? .red : .primary) { store.requestedSection = .line }
+                    StatTile(value: phoneState(s), title: "Telefono", icon: "phone", tint: s == "bad" ? .red : .primary) { store.requestedSection = .line }
                 }
             }
             if !home["broken"].array.isEmpty {
-                Label("Non funziona: " + home["broken"].array.map(\.text).joined(separator: ", "), systemImage: "stethoscope").foregroundStyle(.red)
+                Label("Non funziona: \(home["broken"].array.map { fromServer($0.text) }.joined(separator: ", "))", systemImage: "stethoscope").foregroundStyle(.red)
             }
-            if let error = fw["error"].string { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            if let error = fw["error"].string { Label(fromServer(error), systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
 
             if store.has("traffic") {
                 Card(title: "Traffico delle ultime 24 ore", icon: "chart.bar") {
@@ -197,7 +222,7 @@ struct AlarmRow: View {
     @EnvironmentObject var store: Store
     let alarm: Alarm
     @State private var block: BlockTarget?
-    @State private var askAddress = false
+    @State private var address: AddressTarget?
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -205,9 +230,9 @@ struct AlarmRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(alarm.deviceName.isEmpty ? alarm.title : alarm.deviceName).font(.headline)
-                    if alarm.hold != nil { Text(alarm.hold == "block" ? "bloccato" : "in pausa").font(.caption2).padding(.horizontal, 5).background(Capsule().fill(.orange.opacity(0.2))) }
+                    if alarm.hold != nil { Text(alarm.hold == "block" ? tr("bloccato") : tr("in pausa")).font(.caption2).padding(.horizontal, 5).background(Capsule().fill(.orange.opacity(0.2))) }
                 }
-                Text(alarm.message).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(fromServer(alarm.message)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 Text(alarm.deviceName.isEmpty ? Fmt.relative(alarm.date) : "\(alarm.title) · \(Fmt.relative(alarm.date))").font(.caption).foregroundStyle(.secondary).help(Fmt.dateTime(alarm.date))
             }
             Spacer(minLength: 8)
@@ -216,12 +241,7 @@ struct AlarmRow: View {
         }
         .contextMenu { actions }
         .confirmBlock($block, store: store)
-        .confirmationDialog("Bloccare \(alarm.ip ?? "") per tutta la casa?", isPresented: $askAddress) {
-            Button("Blocca indirizzo", role: .destructive) {
-                Task { await store.run("/api/protection/block", ["ip": alarm.ip ?? "", "on": true, "mac": alarm.mac], done: "Indirizzo bloccato", reload: [.protection]) }
-            }
-            Button("Annulla", role: .cancel) {}
-        } message: { Text("Vale in entrata e in uscita, finché non lo liberi in Protezione.") }
+        .confirmBlockAddress($address)
     }
 
     @ViewBuilder private var actions: some View {
@@ -229,7 +249,8 @@ struct AlarmRow: View {
             if alarm.quarantined { Button("Accetta in rete", systemImage: "checkmark.seal") { Task { await store.accept(alarm.mac) } } }
             DeviceActions(mac: alarm.mac, name: alarm.deviceName, held: alarm.hold != nil, untouchable: alarm.untouchable) { block = BlockTarget(mac: alarm.mac, name: alarm.deviceName) }
         }
-        if alarm.ip != nil { Button("Blocca l'indirizzo…", systemImage: "network.slash") { askAddress = true }.disabled(!store.hasControl) }
+        if alarm.kind == "trap" { Button("Apri la trappola", systemImage: "scope") { store.requestedSection = .trap } }
+        if alarm.ip != nil { Button("Blocca l'indirizzo…", systemImage: "network.slash") { address = AddressTarget(ip: alarm.ip ?? "", mac: alarm.mac) }.disabled(!store.hasControl) }
         Divider()
         if alarm.canMute { Button("Ignora sempre", systemImage: "bell.slash") { Task { await store.mute(alarm) } } }
         Button("Copia") {
@@ -255,7 +276,7 @@ struct AlarmsView: View {
             .overlay {
                 if list.isEmpty {
                     if !search.isEmpty { ContentUnavailableView.search(text: search) }
-                    else { ContentUnavailableView(showHandled ? "Nessun allarme gestito" : "Tutto tranquillo", systemImage: "checkmark.shield", description: Text(showHandled ? "" : "Non c'è nulla da vedere.")) }
+                    else { ContentUnavailableView(showHandled ? "Nessun allarme gestito" : "Tutto tranquillo", systemImage: "checkmark.shield", description: Text(showHandled ? "" : tr("Non c'è nulla da vedere."))) }
                 }
             }
             .searchable(text: $search, prompt: "Cerca negli allarmi")

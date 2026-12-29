@@ -15,7 +15,7 @@ struct PeopleView: View {
                             Task { await store.run("/api/mode", ["key": key, "on": on], done: "Modalità cambiata", reload: [.people]) }
                         })) {
                             VStack(alignment: .leading) {
-                                Text(m["name"].text)
+                                Text(fromServer(m["name"].text))
                                 if p["mode"].string == key, let until = p["mode_until"].date { Text("Fino alle \(Fmt.time(until))").font(.caption).foregroundStyle(.secondary) }
                             }
                         }
@@ -44,7 +44,7 @@ struct PeopleView: View {
                 if let daily = g["daily"].int, daily > 0 {
                     ProgressView(value: Double(min(used, daily)), total: Double(daily)) { Text("Oggi \(Fmt.minutes(used)) su \(Fmt.minutes(daily))").font(.caption) }.frame(maxWidth: 260)
                 } else { Text("Oggi \(Fmt.minutes(used))").font(.caption).foregroundStyle(.secondary) }
-                if let why { Text("Fermo: \(why)" + (g["until"].date.map { ", fino alle \(Fmt.time($0))" } ?? "")).font(.caption).foregroundStyle(.orange) }
+                if let why { Text(tr("Fermo: \(fromServer(why))") + (g["until"].date.map { ", " + tr("fino alle \(Fmt.time($0))") } ?? "")).font(.caption).foregroundStyle(.orange) }
                 if let extra = g["extra_until"].date { Text("Tempo in più fino alle \(Fmt.time(extra))").font(.caption).foregroundStyle(.green) }
             }
             Spacer()
@@ -108,7 +108,7 @@ struct RulesView: View {
                 if let trial { Text("In prova: tra \(max(0, trial)) secondi si spegne da sola, se non la confermi").font(.caption).foregroundStyle(.orange) }
                 else if x["missing"].bool { Text("Non è più in OPNsense").font(.caption).foregroundStyle(.red) }
                 else if x["by_mode"].bool { Text("Accesa dalla modalità").font(.caption).foregroundStyle(.secondary) }
-                else if x["active"].bool && x["scheduled"].bool { Text(x["running"].bool ? "Nel suo orario" : "Fuori orario").font(.caption).foregroundStyle(.secondary) }
+                else if x["active"].bool && x["scheduled"].bool { Text(x["running"].bool ? tr("Nel suo orario") : tr("Fuori orario")).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
             if trial != nil { Button("Conferma") { Task { await store.run("/api/rule/confirm", ["id": id], done: "Regola confermata", reload: [.rules]) } }.buttonStyle(.borderedProminent) }
@@ -155,13 +155,13 @@ struct FiltersView: View {
     var body: some View {
         Section_ {
             PageView(page: .filters) { f in
-                if let error = f["error"].string { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                if let error = f["error"].string { Label(fromServer(error), systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 if f["busy"].bool { Label("OPNsense sta applicando i filtri", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(.secondary) }
                 let scopes = f["scopes"].array
                 let current = scopes.contains { $0["scope"].text == scope } ? scope : "all"
                 if scopes.count > 1 {
                     Picker("Vale per", selection: Binding(get: { current }, set: { scope = $0 })) {
-                        ForEach(scopes, id: \.scopeID) { Text($0["name"].text).tag($0["scope"].text) }
+                        ForEach(scopes, id: \.scopeID) { Text(fromServer($0["name"].text)).tag($0["scope"].text) }
                     }
                     .frame(maxWidth: 320)
                 }
@@ -169,7 +169,7 @@ struct FiltersView: View {
                 Card {
                     ForEach(Array(f["categories"].array.enumerated()), id: \.offset) { _, c in
                         Toggle(isOn: Binding(get: { on.contains(c["key"].text) }, set: { v in Task { await store.setFilter(scope: current, category: c["key"].text, on: v) } })) {
-                            VStack(alignment: .leading) { Text(c["name"].text); Text(c["about"].text).font(.caption).foregroundStyle(.secondary) }
+                            VStack(alignment: .leading) { Text(fromServer(c["name"].text)); Text(fromServer(c["about"].text)).font(.caption).foregroundStyle(.secondary) }
                         }
                     }
                 }
@@ -180,7 +180,7 @@ struct FiltersView: View {
         }
     }
 
-    @ViewBuilder private func sites(_ title: String, _ icon: String, _ list: [JSON]) -> some View {
+    @ViewBuilder private func sites(_ title: LocalizedStringKey, _ icon: String, _ list: [JSON]) -> some View {
         if !list.isEmpty {
             Card(title: title, icon: icon) {
                 ForEach(list.compactMap(\.string), id: \.self) { d in
@@ -212,8 +212,8 @@ struct ProtectionView: View {
                         HStack(alignment: .top) {
                             StateDot(state: x["level"].text).padding(.top, 5)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(x["title"].text)
-                                if !x["detail"].text.isEmpty { Text(x["detail"].text).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                                Text(fromServer(x["title"].text))
+                                if !x["detail"].text.isEmpty { Text(fromServer(x["detail"].text)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
                             }
                         }
                     }
@@ -221,10 +221,10 @@ struct ProtectionView: View {
             }
             PageView(page: .protection) { p in
                 Card(title: "Difese", icon: "shield") {
-                    ForEach([("lists", "Indirizzi pericolosi noti"), ("ids", "Suricata"), ("behave", "Comportamenti sospetti"), ("crowd", "CrowdSec")], id: \.0) { key, name in
-                        HStack { StateDot(state: p[key].bool ? "ok" : "off"); Text(name); Spacer(); Text(p[key].bool ? "Attiva" : "Spenta").font(.caption).foregroundStyle(.secondary) }
+                    ForEach([("lists", tr("Indirizzi pericolosi noti")), ("ids", "Suricata"), ("behave", tr("Comportamenti sospetti")), ("crowd", "CrowdSec")], id: \.0) { key, name in
+                        HStack { StateDot(state: p[key].bool ? "ok" : "off"); Text(name); Spacer(); Text(p[key].bool ? tr("Attiva") : tr("Spenta")).font(.caption).foregroundStyle(.secondary) }
                     }
-                    ForEach(p["errors"].dictionary.compactMap { $0.value.string }.sorted(), id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
+                    ForEach(p["errors"].dictionary.compactMap { $0.value.string }.sorted(), id: \.self) { Label(fromServer($0), systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
                     WebLink(title: "Accendi o spegni in EzyOpn", page: "protection")
                 }
                 let blocked = p["blocked"].array
@@ -245,14 +245,14 @@ struct ProtectionView: View {
                     ForEach(Array(p["events"].array.enumerated()), id: \.offset) { _, e in
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(e["text"].text)
+                                Text(fromServer(e["text"].text))
                                 Text([e["mac"].text.isEmpty ? "" : (store.device(e["mac"].text)?.name ?? Device(e).name), e["detail"].text, e["other"].text].filter { !$0.isEmpty }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text(p["cats"][e["cat"].text].text).font(.caption)
-                                Text([(e["n"].int ?? 1) > 1 ? "\(e["n"].int ?? 1) volte" : "", e["ts"].date.map(Fmt.relative) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                                Text(fromServer(p["cats"][e["cat"].text].text)).font(.caption)
+                                Text([(e["n"].int ?? 1) > 1 ? tr("\(e["n"].int ?? 1) volte") : "", e["ts"].date.map(Fmt.relative) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }

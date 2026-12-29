@@ -16,6 +16,7 @@ enum Snapshots {
             if let view = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) })?.contentView { save(view, "\(i)-\(item)") }
         }
         await picture(DeviceDetailView(mac: store.devices.first?.mac ?? ""), "device")
+        if let id = store.pages[.trap]?["visits"].array.first(where: { $0["verdict"].text == "ai" })?["id"].string { await picture(VisitView(id: id), "visit") }
         await picture(MenuBarView(), "menubar")
         await picture(SettingsView(), "settings")
         print("SNAPSHOTS", NSTemporaryDirectory(), store.errorMessage ?? "-")

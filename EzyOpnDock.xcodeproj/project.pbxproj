@@ -82,9 +82,10 @@
 				};
 			};
 			buildConfigurationList = F1A00000000000000000000A /* Build configuration list for PBXProject "EzyOpnDock" */;
-			developmentRegion = it;
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
+				en,
 				it,
 				Base,
 			);

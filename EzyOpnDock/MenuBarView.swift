@@ -10,7 +10,7 @@ struct MenuBarLabel: View {
             Image(systemName: trouble ? "exclamationmark.shield.fill" : (count > 0 ? "shield.lefthalf.filled" : "shield"))
             if store.menuBarShowsCount && count > 0 { Text("\(count)").monospacedDigit() }
         }
-        .accessibilityLabel(trouble ? "EzyOpn, c'è un problema" : "EzyOpn, \(count) allarmi da vedere")
+        .accessibilityLabel(trouble ? tr("EzyOpn, c'è un problema") : tr("EzyOpn, allarmi da vedere: \(count)"))
     }
 }
 
@@ -35,13 +35,13 @@ struct MenuBarView: View {
                     Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange).lineLimit(4)
                 }
                 if store.home.exists {
-                    row(store.firewallDown ? "bad" : "ok", "OPNsense", store.firewallDown ? "Non collegato" : "Collegato")
+                    row(store.firewallDown ? "bad" : "ok", "OPNsense", store.firewallDown ? tr("Non collegato") : tr("Collegato"))
                     if store.has("line") {
-                        row(store.lineDown ? "bad" : "ok", "Internet", store.lineDown ? "Non funziona" : store.home["line"]["ms"].double.map { "\(Fmt.number($0)) ms" } ?? "Funziona")
+                        row(store.lineDown ? "bad" : "ok", "Internet", store.lineDown ? tr("Non funziona") : store.home["line"]["ms"].double.map { "\(Fmt.number($0)) ms" } ?? tr("Funziona"))
                     }
                     if store.has("phone") {
                         let s = store.home["phone"]["state"].text
-                        row(s, "Telefono", ["ok": "Operativo", "bad": "Non operativo", "off": "Disattivato"][s] ?? "In attesa")
+                        row(s, "Telefono", phoneState(s))
                     }
                     HStack(spacing: 8) {
                         mini("\(store.onlineCount)", "In rete", .primary)
@@ -53,7 +53,7 @@ struct MenuBarView: View {
                             Image(systemName: a.icon).foregroundStyle(a.isSerious ? .red : .orange).frame(width: 16)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(a.deviceName.isEmpty ? a.title : a.deviceName).font(.caption.weight(.medium)).lineLimit(1)
-                                Text(a.message).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                Text(fromServer(a.message)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             }
                             Spacer(minLength: 4)
                             Button { Task { await store.markHandled(a) } } label: { Image(systemName: "checkmark.circle") }
@@ -88,7 +88,7 @@ struct MenuBarView: View {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func row(_ state: String, _ title: String, _ value: String) -> some View {
+    private func row(_ state: String, _ title: LocalizedStringKey, _ value: String) -> some View {
         HStack(spacing: 8) {
             StateDot(state: state)
             Text(title)
@@ -97,7 +97,7 @@ struct MenuBarView: View {
         }
     }
 
-    private func mini(_ value: String, _ title: String, _ tint: Color) -> some View {
+    private func mini(_ value: String, _ title: LocalizedStringKey, _ tint: Color) -> some View {
         VStack(spacing: 2) {
             Text(value).font(.system(.title3, design: .rounded).weight(.semibold)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.6)
             Text(title).font(.caption2).foregroundStyle(.secondary)

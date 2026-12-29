@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 
 struct Card<Content: View>: View {
-    var title: String?
+    var title: LocalizedStringKey?
     var icon: String = ""
     @ViewBuilder var content: Content
 
@@ -19,7 +19,7 @@ struct Card<Content: View>: View {
 
 struct StatTile: View {
     let value: String
-    let title: String
+    let title: LocalizedStringKey
     let icon: String
     var tint: Color = .primary
     var action: (() -> Void)?
@@ -46,7 +46,7 @@ struct StateDot: View {
     let state: String
 
     var body: some View {
-        Circle().fill(color).frame(width: 9, height: 9).accessibilityLabel(Self.words[state] ?? state)
+        Circle().fill(color).frame(width: 9, height: 9).accessibilityLabel(Self.word(state))
     }
     private var color: Color {
         switch state {
@@ -57,7 +57,19 @@ struct StateDot: View {
         default: return .gray.opacity(0.6)
         }
     }
-    static let words = ["ok": "Attiva", "bad": "Ferma", "warn": "Da controllare", "off": "Spenta", "wait": "In attesa", "info": "Nota", "busy": "Occupato", "unknown": "Sconosciuto", "call": "In chiamata"]
+    static func word(_ state: String) -> String {
+        switch state {
+        case "ok": return tr("Attiva")
+        case "bad": return tr("Ferma")
+        case "warn": return tr("Da controllare")
+        case "off": return tr("Spenta")
+        case "wait": return tr("In attesa")
+        case "info": return tr("Nota")
+        case "busy": return tr("Occupato")
+        case "call": return tr("In chiamata")
+        default: return tr("Sconosciuto")
+        }
+    }
 }
 
 struct TrafficChart: View {
@@ -65,10 +77,10 @@ struct TrafficChart: View {
 
     var body: some View {
         Chart(hours) { h in
-            BarMark(x: .value("Ora", h.date, unit: .hour), y: .value("Byte", h.down)).foregroundStyle(by: .value("Verso", "Scaricati"))
-            BarMark(x: .value("Ora", h.date, unit: .hour), y: .value("Byte", h.up)).foregroundStyle(by: .value("Verso", "Inviati"))
+            BarMark(x: .value("Ora", h.date, unit: .hour), y: .value("Byte", h.down)).foregroundStyle(by: .value("Verso", tr("Scaricati")))
+            BarMark(x: .value("Ora", h.date, unit: .hour), y: .value("Byte", h.up)).foregroundStyle(by: .value("Verso", tr("Inviati")))
         }
-        .chartForegroundStyleScale(["Scaricati": Color.accentColor, "Inviati": Color.orange])
+        .chartForegroundStyleScale([tr("Scaricati"): Color.accentColor, tr("Inviati"): Color.orange])
         .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let b = v.as(Double.self) { Text(Fmt.bytes(b)) } } } }
         .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 4)) { _ in AxisGridLine(); AxisValueLabel(format: Date.FormatStyle(locale: Fmt.locale).hour()) } }
         .frame(height: 180)
@@ -113,7 +125,7 @@ struct Section_<Content: View>: View {
 
 struct WebLink: View {
     @EnvironmentObject var store: Store
-    let title: String
+    let title: LocalizedStringKey
     var page = ""
     var body: some View {
         if let url = store.webURL(page) {
@@ -159,4 +171,48 @@ extension View {
 struct BlockTarget: Identifiable {
     var mac, name: String
     var id: String { mac }
+}
+
+struct AddressTarget: Identifiable {
+    var ip: String
+    var mac = ""
+    var id: String { ip }
+}
+
+/// Blocks an Internet address after a confirmation. For a service used by many sites EzyOpn
+/// blocks nothing and asks again: so does the app.
+private struct BlockAddress: ViewModifier {
+    @EnvironmentObject var store: Store
+    @Binding var target: AddressTarget?
+    @State private var shared: (target: AddressTarget, service: String)?
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Bloccare \(target?.ip ?? "") per tutta la casa?", isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }), presenting: target) { t in
+                Button("Blocca l'indirizzo", role: .destructive) { send(t, sure: false) }
+                Button("Annulla", role: .cancel) {}
+            } message: { _ in Text("Vale in entrata e in uscita, finché non lo liberi in Protezione.") }
+            .alert("È un servizio usato da moltissimi siti e app", isPresented: Binding(get: { shared != nil }, set: { if !$0 { shared = nil } }), presenting: shared) { s in
+                Button("Blocca lo stesso", role: .destructive) { send(s.target, sure: true) }
+                Button("Annulla", role: .cancel) {}
+            } message: { s in Text("\(s.target.ip) è di \(fromServer(s.service)). Bloccarlo può fermare cose che usi ogni giorno.") }
+    }
+
+    private func send(_ t: AddressTarget, sure: Bool) {
+        Task { if let service = await store.blockAddress(t, sure: sure) { shared = (t, service) } }
+    }
+}
+
+extension View {
+    func confirmBlockAddress(_ target: Binding<AddressTarget?>) -> some View { modifier(BlockAddress(target: target)) }
+}
+
+func phoneState(_ state: String) -> String {
+    switch state {
+    case "ok": return tr("Operativo")
+    case "call": return tr("In chiamata")
+    case "bad": return tr("Non operativo")
+    case "off": return tr("Disattivato")
+    default: return tr("In attesa")
+    }
 }

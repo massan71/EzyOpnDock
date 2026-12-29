@@ -17,7 +17,7 @@ enum SettingsKey {
 
 /// Pages of EzyOpn loaded only when a section shows them.
 enum Page: String {
-    case rules, proposals, people, filters, security, protection, health, line, phone, omada, traffic, update, opnsense
+    case rules, proposals, people, filters, security, protection, health, line, phone, omada, traffic, update, opnsense, trap, knocks
     var path: String { "/api/" + rawValue }
     /// These answer only once changes are enabled in EzyOpn
     var needsControl: Bool { [.rules, .filters, .protection, .opnsense].contains(self) }
@@ -42,6 +42,10 @@ final class Store: ObservableObject {
     @Published private(set) var alarms: [Alarm] = []
     @Published private(set) var pages: [Page: JSON] = [:]
     @Published private(set) var pageErrors: [Page: String] = [:]
+
+    /// Choices of the trap section, part of what is asked to EzyOpn
+    @Published var trapShowsAll = false { didSet { Task { await load(.trap) } } }
+    @Published var knocksWeek = false { didSet { Task { await load(.knocks) } } }
 
     @Published private(set) var isLoading = false
     @Published private(set) var lastUpdated: Date?
@@ -201,25 +205,34 @@ final class Store: ObservableObject {
     private func report(_ error: Error) {
         if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
         if case APIError.untrustedCertificate(let fingerprint) = error { untrustedFingerprint = fingerprint }
-        errorMessage = (error as? APIError)?.errorDescription ?? "EzyOpn non risponde: \(error.localizedDescription)"
+        errorMessage = (error as? APIError)?.errorDescription ?? tr("EzyOpn non risponde: \(error.localizedDescription)")
         Self.log.error("refresh: \(self.errorMessage ?? "", privacy: .public)")
     }
 
     func load(_ page: Page) async {
         guard isConfigured else { return }
         if page.needsControl && caps.exists && !caps["control"].bool {
-            pageErrors[page] = "Le modifiche non sono attive in EzyOpn. Nel container esegui: ezyopn --enable-control"
+            pageErrors[page] = tr("Le modifiche non sono attive in EzyOpn. Nel container esegui: ezyopn --enable-control")
             return
         }
         let mine = generation
         do {
-            let answer = try await api.get(page.path)
-            guard mine == generation else { return }
+            let query = query(page)
+            let answer = try await api.get(page.path, query)
+            guard mine == generation, query == self.query(page) else { return }
             pages[page] = answer
             pageErrors[page] = nil
         } catch {
             guard mine == generation, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
             pageErrors[page] = error.localizedDescription
+        }
+    }
+
+    private func query(_ page: Page) -> [String: String] {
+        switch page {
+        case .trap: return trapShowsAll ? ["all": "1"] : [:]
+        case .knocks: return ["range": knocksWeek ? "week" : "day"]
+        default: return [:]
         }
     }
 
@@ -231,12 +244,12 @@ final class Store: ObservableObject {
 
     /// Sends a change, tells how it went, and reloads what it may have touched.
     @discardableResult
-    func run(_ path: String, _ body: [String: Any] = [:], done: String, reload: [Page] = []) async -> Bool {
+    func run(_ path: String, _ body: [String: Any] = [:], done: LocalizedStringResource, reload: [Page] = []) async -> Bool {
         working += 1
         defer { working -= 1 }
         do {
             let answer = try await api.post(path, body)
-            outcome = Outcome(text: answer["message"].string ?? done, failed: false)
+            outcome = Outcome(text: answer["message"].string.map(fromServer) ?? tr(done), failed: false)
             await refreshAfterChange()
             for page in reload where visible[page, default: 0] == 0 { await load(page) }
             return true
@@ -259,6 +272,22 @@ final class Store: ObservableObject {
         await run("/api/hold", body, done: "Fatto")
     }
 
+    /// Returns the name of the service when EzyOpn blocked nothing and wants a second confirmation.
+    func blockAddress(_ target: AddressTarget, sure: Bool) async -> String? {
+        working += 1
+        defer { working -= 1 }
+        var body: [String: Any] = ["ip": target.ip, "on": true]
+        if !target.mac.isEmpty { body["mac"] = target.mac }
+        if sure { body["sure"] = true }
+        do {
+            let answer = try await api.post("/api/protection/block", body)
+            if let service = answer["ask"].string { return service }
+            outcome = Outcome(text: tr("Indirizzo bloccato"), failed: false)
+            await refreshAfterChange()
+        } catch { outcome = Outcome(text: error.localizedDescription, failed: true) }
+        return nil
+    }
+
     func accept(_ mac: String) async { await run("/api/accept", ["mac": mac], done: "Dispositivo accettato") }
     func markHandled(_ alarm: Alarm) async { await run("/api/alarm", ["id": alarm.id], done: "Allarme gestito") }
     func mute(_ alarm: Alarm) async { await run("/api/mute", ["id": alarm.id], done: "Questo avviso non tornerà più per questo dispositivo") }
@@ -269,7 +298,7 @@ final class Store: ObservableObject {
         let list = openAlarms
         do {
             for a in list { try await api.post("/api/alarm", ["id": a.id]) }
-            outcome = Outcome(text: list.count == 1 ? "1 allarme gestito" : "\(list.count) allarmi gestiti", failed: false)
+            outcome = Outcome(text: list.count == 1 ? tr("1 allarme gestito") : tr("\(list.count) allarmi gestiti"), failed: false)
         } catch { outcome = Outcome(text: error.localizedDescription, failed: true) }
         await refreshAfterChange()
     }
@@ -310,20 +339,20 @@ final class Store: ObservableObject {
         if let last, newest > last {
             let fresh = openAlarms.filter { $0.id > last && !($0.kind == "line" && wasLineDown == true) }
             if fresh.count > 4 {
-                post(id: "alarms-\(newest)", title: "\(fresh.count) allarmi nuovi", body: "Aprili in EzyOpnDock.")
+                post(id: "alarms-\(newest)", title: tr("\(fresh.count) allarmi nuovi"), body: tr("Aprili in EzyOpnDock."))
             } else {
                 for a in fresh {
                     // As EzyOpn does: visited sites and the device stay out of notifications
-                    a.kind == "site" ? post(id: "alarm-\(a.id)", title: a.title, body: "C'è un avviso sui siti.")
-                                     : post(id: "alarm-\(a.id)", title: a.title, body: a.deviceName.isEmpty || a.message.contains(a.deviceName) ? a.message : "\(a.deviceName). \(a.message)")
+                    a.kind == "site" ? post(id: "alarm-\(a.id)", title: a.title, body: tr("C'è un avviso sui siti."))
+                                     : post(id: "alarm-\(a.id)", title: a.title, body: a.deviceName.isEmpty || a.message.contains(a.deviceName) ? fromServer(a.message) : "\(a.deviceName). \(fromServer(a.message))")
                 }
             }
         }
         if let was = wasLineDown, was != lineDown {
-            post(id: "line", title: lineDown ? "Internet non funziona" : "Internet è tornato", body: lineDown ? "EzyOpn non riesce a uscire sulla linea." : "La linea risponde di nuovo.")
+            post(id: "line", title: lineDown ? tr("Internet non funziona") : tr("Internet è tornato"), body: lineDown ? tr("EzyOpn non riesce a uscire sulla linea.") : tr("La linea risponde di nuovo."))
         }
         if let was = wasFirewallDown, was != firewallDown {
-            post(id: "firewall", title: firewallDown ? "OPNsense non risponde" : "OPNsense è di nuovo collegato", body: home["status"]["firewall"]["error"].string ?? "")
+            post(id: "firewall", title: firewallDown ? tr("OPNsense non risponde") : tr("OPNsense è di nuovo collegato"), body: home["status"]["firewall"]["error"].string ?? "")
         }
     }
 

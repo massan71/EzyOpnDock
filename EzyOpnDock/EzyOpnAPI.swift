@@ -9,15 +9,15 @@ enum APIError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured: return "Inserisci indirizzo e password di EzyOpn nelle Impostazioni (⌘,)."
-        case .invalidURL: return "Indirizzo di EzyOpn non valido."
-        case .insecureURL: return "L'indirizzo deve iniziare con https://, così la password non viaggia in chiaro."
-        case .wrongPassword: return "Password di EzyOpn errata. Correggila nelle Impostazioni: fino ad allora l'app non riprova, per non far scattare il blocco dei tentativi."
-        case .noPassword: return "EzyOpn non ha ancora una password: impostala nel container."
-        case .localNetworkDenied: return "macOS impedisce l'accesso alla rete locale. Consenti EzyOpnDock in Impostazioni di Sistema → Privacy e sicurezza → Rete locale."
-        case .badResponse: return "Risposta inattesa: a questo indirizzo c'è davvero EzyOpn?"
-        case .untrustedCertificate: return "Il certificato di EzyOpn non è ancora approvato. Confronta l'impronta nelle Impostazioni."
-        case .server(let code, let message): return message.isEmpty ? "EzyOpn ha risposto con l'errore \(code)." : message
+        case .notConfigured: return tr("Inserisci indirizzo e password di EzyOpn nelle Impostazioni (⌘,).")
+        case .invalidURL: return tr("Indirizzo di EzyOpn non valido.")
+        case .insecureURL: return tr("L'indirizzo deve iniziare con https://, così la password non viaggia in chiaro.")
+        case .wrongPassword: return tr("Password di EzyOpn errata. Correggila nelle Impostazioni: fino ad allora l'app non riprova, per non far scattare il blocco dei tentativi.")
+        case .noPassword: return tr("EzyOpn non ha ancora una password: impostala nel container.")
+        case .localNetworkDenied: return tr("macOS impedisce l'accesso alla rete locale. Consenti EzyOpnDock in Impostazioni di Sistema → Privacy e sicurezza → Rete locale.")
+        case .badResponse: return tr("Risposta inattesa: a questo indirizzo c'è davvero EzyOpn?")
+        case .untrustedCertificate: return tr("Il certificato di EzyOpn non è ancora approvato. Confronta l'impronta nelle Impostazioni.")
+        case .server(let code, let message): return message.isEmpty ? tr("EzyOpn ha risposto con l'errore \(code).") : fromServer(message)
         }
     }
 }

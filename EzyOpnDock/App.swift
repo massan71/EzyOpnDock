@@ -65,19 +65,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(item)
         }
         guard store.isConfigured else {
-            info("Da configurare: apri le Impostazioni", "gearshape")
+            info(tr("Da configurare: apri le Impostazioni"), "gearshape")
             return menu
         }
         if let error = store.errorMessage { info(String(error.prefix(90)), "exclamationmark.triangle") }
         if store.home.exists {
-            info(store.firewallDown ? "OPNsense non collegato" : "OPNsense collegato", store.firewallDown ? "xmark.octagon" : "checkmark.circle")
-            if store.has("line") { info(store.lineDown ? "Internet non funziona" : "Internet funziona", store.lineDown ? "wifi.exclamationmark" : "wifi") }
-            info("In rete: \(store.onlineCount) dispositivi", "laptopcomputer.and.iphone")
-            info("Allarmi da vedere: \(store.openAlarmCount)", "bell")
+            info(store.firewallDown ? tr("OPNsense non collegato") : tr("OPNsense collegato"), store.firewallDown ? "xmark.octagon" : "checkmark.circle")
+            if store.has("line") { info(store.lineDown ? tr("Internet non funziona") : tr("Internet funziona"), store.lineDown ? "wifi.exclamationmark" : "wifi") }
+            info(tr("Dispositivi in rete: \(store.onlineCount)"), "laptopcomputer.and.iphone")
+            info(tr("Allarmi da vedere: \(store.openAlarmCount)"), "bell")
             for a in store.openAlarms.prefix(5) { info(a.deviceName.isEmpty ? a.title : "\(a.title): \(a.deviceName)", a.icon) }
         }
         menu.addItem(.separator())
-        let refresh = NSMenuItem(title: "Aggiorna adesso", action: #selector(refreshNow), keyEquivalent: "")
+        let refresh = NSMenuItem(title: tr("Aggiorna adesso"), action: #selector(refreshNow), keyEquivalent: "")
         refresh.target = self
         menu.addItem(refresh)
         return menu

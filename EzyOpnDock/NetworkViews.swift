@@ -13,7 +13,7 @@ struct TrafficView: View {
                 ContentUnavailableView("Misura del traffico spenta", systemImage: "chart.bar", description: Text("Si accende nella configurazione di EzyOpn."))
             } else {
                 PageView(page: .traffic) { t in
-                    if let error = t["error"].string { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                    if let error = t["error"].string { Label(fromServer(error), systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                     Card(title: "Ultime 24 ore", icon: "chart.bar") {
                         Text("\(Fmt.bytes(t["down"].double ?? 0)) scaricati · \(Fmt.bytes(t["up"].double ?? 0)) inviati").font(.callout).foregroundStyle(.secondary)
                         TrafficChart(hours: TrafficHour.list(t))
@@ -58,7 +58,7 @@ struct LineView: View {
                     Label("La prova della linea è spenta in EzyOpn.", systemImage: "network.slash").foregroundStyle(.secondary)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                        StatTile(value: l["down"].bool ? "Non funziona" : "Funziona", title: "Internet", icon: "network", tint: l["down"].bool ? .red : .green)
+                        StatTile(value: l["down"].bool ? tr("Non funziona") : tr("Funziona"), title: "Internet", icon: "network", tint: l["down"].bool ? .red : .green)
                         StatTile(value: l["ms"].double.map { "\(Fmt.number($0)) ms" } ?? "—", title: "Ritardo medio", icon: "timer")
                         StatTile(value: l["worst"].double.map { "\(Fmt.number($0)) ms" } ?? "—", title: "Ritardo peggiore", icon: "tortoise")
                         StatTile(value: l["loss"].double.map { "\(Fmt.number($0))%" } ?? "—", title: "Perdite", icon: "drop", tint: (l["loss"].double ?? 0) >= 2 ? .orange : .primary)
@@ -83,14 +83,14 @@ struct LineView: View {
             if store.has("phone") {
                 PageView(page: .phone) { p in
                     Card(title: "Telefono", icon: "phone") {
-                        if let error = p["error"].string { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                        if let error = p["error"].string { Label(fromServer(error), systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                         ForEach(Array(p["numbers"].array.enumerated()), id: \.offset) { _, n in
                             HStack {
                                 StateDot(state: n["state"].text)
                                 Text(masked(n["number"].text))
                                 Text(n["provider"].text).font(.caption).foregroundStyle(.secondary)
                                 Spacer()
-                                Text(["ok": "Operativo", "call": "In chiamata", "bad": "Non operativo", "off": "Disattivato"][n["state"].text] ?? "Sconosciuto").foregroundStyle(.secondary)
+                                Text(n["state"].text == "unknown" ? tr("Sconosciuto") : phoneState(n["state"].text)).foregroundStyle(.secondary)
                             }
                         }
                         if !p["outages"].array.isEmpty {
@@ -112,7 +112,7 @@ struct LineView: View {
                 Text("↓ \(Fmt.megabits(last["down"].double ?? 0))   ↑ \(Fmt.megabits(last["up"].double ?? 0))").font(.title3.weight(.medium)).monospacedDigit()
                 Text(Fmt.relative(when)).font(.caption).foregroundStyle(.secondary)
             } else { Text("Non ancora misurata.").foregroundStyle(.secondary) }
-            if let error = t["error"].string { Text(error).font(.caption).foregroundStyle(.orange) }
+            if let error = t["error"].string { Text(fromServer(error)).font(.caption).foregroundStyle(.orange) }
             HStack {
                 Button("Misura adesso") { Task { await store.run("/api/speed", done: "Misura avviata: il risultato arriva tra poco", reload: [.line]) } }
                     .disabled(t["running"].exists && t["running"].raw as? Bool != false)
@@ -140,7 +140,7 @@ struct WiFiView: View {
     var body: some View {
         Section_ {
             PageView(page: .omada) { o in
-                if let error = o["error"].string ?? o["partial"].string { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                if let error = o["error"].string ?? o["partial"].string { Label(fromServer(error), systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     StatTile(value: "\(o["wifi"].int ?? 0)", title: "In Wi-Fi", icon: "wifi")
                     StatTile(value: "\(o["wired"].int ?? 0)", title: "Via cavo", icon: "cable.connector")
@@ -155,11 +155,11 @@ struct WiFiView: View {
                                 Text([d["model"].text, d["version"].text].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                                 let air = d["air"].array.filter { $0["channel"].exists }
                                 if !air.isEmpty {
-                                    Text(air.map { "Canale \($0["channel"].string ?? $0["channel"].int.map(String.init) ?? "?")" + ($0["busy"].int.map { ": \($0)% occupato" } ?? "") }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                                    Text(air.map { tr("Canale \($0["channel"].string ?? $0["channel"].int.map(String.init) ?? "?")") + ($0["busy"].int.map { ": " + tr("\($0)% occupato") } ?? "") }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                             Spacer()
-                            if d["state"].text == "bad" { Text(d["since"].date.map { "Assente da \(Fmt.time($0))" } ?? "Non raggiungibile").foregroundStyle(.red) }
+                            if d["state"].text == "bad" { Text(d["since"].date.map { tr("Assente da \(Fmt.time($0))") } ?? tr("Non raggiungibile")).foregroundStyle(.red) }
                             else if let n = d["clients"].int { Text("\(n) dispositivi").foregroundStyle(.secondary) }
                         }
                     }
@@ -201,7 +201,7 @@ struct StatusView: View {
                         else if o["busy"].bool { Label("Aggiornamento in corso", systemImage: "arrow.triangle.2.circlepath") }
                         else if kind.isEmpty || kind == "none" { Text("Nessun aggiornamento noto.").foregroundStyle(.secondary) }
                         else {
-                            Text("Aggiornamento disponibile" + (f["next"].text.isEmpty ? "" : ": \(f["next"].text)") + (f["reboot"].bool ? ", con riavvio" : ""))
+                            Text(tr("Aggiornamento disponibile") + (f["next"].text.isEmpty ? "" : ": \(f["next"].text)") + (f["reboot"].bool ? ", " + tr("con riavvio") : ""))
                             WebLink(title: "Installa da EzyOpn, con punto di ripristino", page: "opnsense")
                         }
                     }
@@ -215,12 +215,12 @@ struct StatusView: View {
                         HStack(alignment: .top) {
                             StateDot(state: p["state"].text).padding(.top, 5)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(p["name"].text)
-                                if !p["text"].text.isEmpty { Text(p["text"].text).font(.caption).foregroundStyle(.secondary) }
-                                if !p["fix"].text.isEmpty { Text(p["fix"].text).font(.caption).textSelection(.enabled) }
+                                Text(fromServer(p["name"].text))
+                                if !p["text"].text.isEmpty { Text(fromServer(p["text"].text)).font(.caption).foregroundStyle(.secondary) }
+                                if !p["fix"].text.isEmpty { Text(fromServer(p["fix"].text)).font(.caption).textSelection(.enabled) }
                             }
                             Spacer()
-                            Text(StateDot.words[p["state"].text] ?? "").font(.caption).foregroundStyle(.secondary)
+                            Text(StateDot.word(p["state"].text)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }

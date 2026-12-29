@@ -9,7 +9,15 @@ struct DevicesView: View {
     @State private var block: BlockTarget?
     @State private var order = [KeyPathComparator(\Device.name, comparator: .localizedStandard)]
 
-    enum Filter: String, CaseIterable { case all = "Tutti", online = "In rete", held = "Fermati" }
+    enum Filter: String, CaseIterable { case all, online, held
+        var title: LocalizedStringKey {
+            switch self {
+            case .all: return "Tutti"
+            case .online: return "In rete"
+            case .held: return "Fermati"
+            }
+        }
+    }
 
     private var list: [Device] {
         store.devices.filter { d in
@@ -47,7 +55,7 @@ struct DevicesView: View {
         .searchable(text: $search, prompt: "Nome, indirizzo, MAC, marca, rete")
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Picker("Mostra", selection: $filter) { ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+                Picker("Mostra", selection: $filter) { ForEach(Filter.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             }
             ToolbarItem {
                 Button("Dettagli", systemImage: "info.circle") { if let d = selection.flatMap(store.device) { detail = BlockTarget(mac: d.mac, name: d.name) } }
@@ -139,7 +147,7 @@ struct DeviceDetailView: View {
     private func identity(_ d: Device) -> some View {
         Card(title: "Nome e appunto", icon: "pencil") {
             HStack {
-                TextField("Nome", text: $name, prompt: Text(d.reportedName.isEmpty ? "Automatico" : d.reportedName))
+                TextField("Nome", text: $name, prompt: Text(d.reportedName.isEmpty ? tr("Automatico") : d.reportedName))
                 Button("Salva") { Task { await store.run("/api/device", ["mac": mac, "name": name], done: "Nome salvato") } }.disabled(name == d.customName)
             }
             HStack(alignment: .top) {
@@ -153,14 +161,14 @@ struct DeviceDetailView: View {
         Card(title: "Scheda", icon: "info.circle") {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 fact("Indirizzo", d.ip)
-                fact("MAC", d.mac + (d.randomMAC ? " (casuale)" : ""))
+                fact("MAC", d.mac + (d.randomMAC ? tr(" (casuale)") : ""))
                 fact("Rete", d.network)
                 fact("Marca", d.vendor)
                 fact("Primo arrivo", d.firstSeen.map(Fmt.dateTime) ?? "")
                 fact("Visto", d.lastSeen.map(Fmt.relative) ?? "")
                 let spot = info["spot"]
                 if spot.exists {
-                    fact(spot["wifi"].bool ? "Wi-Fi" : "Cavo", [spot["at"].text, spot["ssid"].text, spot["band"].text, spot["rssi"].int.map { "\($0) dBm" } ?? "", spot["port"].int.map { "porta \($0)" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                    fact(spot["wifi"].bool ? "Wi-Fi" : "Via cavo", [spot["at"].text, spot["ssid"].text, spot["band"].text, spot["rssi"].int.map { "\($0) dBm" } ?? "", spot["port"].int.map { tr("porta \(String($0))") } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
                 }
             }
             Toggle("Intoccabile: non si può fermare per sbaglio", isOn: trait("safe", d.untouchable)).disabled(!store.hasControl)
@@ -175,7 +183,7 @@ struct DeviceDetailView: View {
         Binding(get: { value }, set: { on in Task { await store.run("/api/trait", ["mac": mac, "key": key, "on": on], done: "Salvato") } })
     }
 
-    @ViewBuilder private func fact(_ title: String, _ value: String) -> some View {
+    @ViewBuilder private func fact(_ title: LocalizedStringKey, _ value: String) -> some View {
         if !value.isEmpty { GridRow { Text(title).foregroundStyle(.secondary); Text(value).textSelection(.enabled) } }
     }
 
@@ -185,7 +193,7 @@ struct DeviceDetailView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(r["name"].text.isEmpty ? r["dst"].text : r["name"].text).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        if let warn = r["warn"].string { Text(warn).font(.caption).foregroundStyle(.red) }
+                        if let warn = r["warn"].string { Text(fromServer(warn)).font(.caption).foregroundStyle(.red) }
                     }
                     Spacer()
                     Text("↓ \(Fmt.bytes(r["down"].double ?? 0))  ↑ \(Fmt.bytes(r["up"].double ?? 0))").font(.caption).monospacedDigit().foregroundStyle(.secondary)
@@ -198,7 +206,7 @@ struct DeviceDetailView: View {
         Card(title: "Destinazioni bloccate", icon: "hand.raised") {
             ForEach(Array(info["destinations"].array.enumerated()), id: \.offset) { _, r in
                 HStack {
-                    Text(r["dst"].text + (r["port"].int.map { ", porta \($0)" } ?? "")).textSelection(.enabled)
+                    Text(r["dst"].text + (r["port"].int.map { ", " + tr("porta \(String($0))") } ?? "")).textSelection(.enabled)
                     Spacer()
                     Text("\(r["n"].int ?? 0)").monospacedDigit().foregroundStyle(.secondary)
                 }
